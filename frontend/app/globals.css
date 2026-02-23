@@ -1,0 +1,126 @@
+@import "tailwindcss";
+
+/* Dark mode variant removed to enforce light mode */
+
+/* Theme CSS Variables */
+:root {
+  --bg-primary: #f8fafc;
+  --bg-secondary: #ffffff;
+  --bg-card: rgba(0, 0, 0, 0.05);
+  --text-primary: #0f172a;
+  --text-secondary: #64748b;
+  --accent: #6366f1;
+  --accent-light: rgba(99, 102, 241, 0.2);
+  --border: rgba(0, 0, 0, 0.1);
+  --radius: 0.625rem;
+  --success: #10b981;
+  --warning: #f59e0b;
+  --danger: #f43f5e;
+}
+
+@layer base {
+  * {
+    box-sizing: border-box;
+  }
+
+  body {
+    background-color: var(--bg-primary);
+    color: var(--text-primary);
+    transition: background-color 0.3s ease, color 0.3s ease;
+  }
+}
+
+/* Glassmorphism utility */
+.glass {
+  background: var(--bg-card);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid var(--border);
+}
+
+/* Gradients */
+.grad-primary {
+  background: linear-gradient(135deg, var(--accent) 0%, #a855f7 100%);
+}
+
+.grad-success {
+  background: linear-gradient(135deg, #22c55e 0%, #10b981 100%);
+}
+
+.grad-card {
+  background: linear-gradient(180deg, var(--bg-card) 0%, transparent 100%);
+}
+
+/* Theme-aware text colors */
+.text-theme-primary {
+  color: var(--text-primary);
+}
+
+.text-theme-secondary {
+  color: var(--text-secondary);
+}
+
+.bg-theme-primary {
+  background-color: var(--bg-primary);
+}
+
+.bg-theme-secondary {
+  background-color: var(--bg-secondary);
+}
+
+.bg-theme-accent {
+  background-color: var(--accent);
+}
+
+.border-theme {
+  border-color: var(--border);
+}
+
+/* Smooth theme transition */
+* {
+  transition: background-color 0.2s ease, border-color 0.2s ease;
+}
+
+/* Active tab styling for light theme */
+[data-accent-bg="true"][data-state="active"] {
+  background-color: var(--accent) !important;
+  color: white !important;
+}
+
+/* Semantic status colors */
+.text-success {
+  color: var(--success);
+}
+
+.text-warning {
+  color: var(--warning);
+}
+
+.text-danger {
+  color: var(--danger);
+}
+
+.bg-success {
+  background-color: var(--success);
+}
+
+.bg-warning {
+  background-color: var(--warning);
+}
+
+.bg-danger {
+  background-color: var(--danger);
+}
+
+/* Hide scrollbar for Chrome, Safari and Opera */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Hide scrollbar for IE, Edge and Firefox */
+.no-scrollbar {
+  -ms-overflow-style: none;
+  /* IE and Edge */
+  scrollbar-width: none;
+  /* Firefox */
+}

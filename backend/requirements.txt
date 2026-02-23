@@ -1,0 +1,14 @@
+fastapi
+uvicorn
+pydantic
+pandas
+python-multipart
+langchain
+langchain-google-genai
+google-generativeai
+python-dotenv
+pymysql
+beautifulsoup4
+
+yfinance
+pykrx

@@ -1,0 +1,35 @@
+version: '3.8'
+
+services:
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: hfh-backend
+    restart: always
+    env_file:
+      - ./backend/.env
+    environment:
+      # Override DB connection to use the docker compose db service
+      - DB_HOST=localhost
+      - DB_PORT=3306
+      - DB_USER=user
+      - DB_PASSWORD=1234
+      - DB_NAME=home_finance_db
+    ports:
+      - "8000:8000"
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: http://localhost:8000
+    container_name: hfh-frontend
+    restart: always
+    environment:
+      - NEXT_PUBLIC_API_URL=http://localhost:8000
+    ports:
+      - "3000:3000"
+    depends_on:
+      - backend
