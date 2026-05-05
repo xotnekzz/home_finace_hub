@@ -15,7 +15,6 @@ import {
 } from "lucide-react";
 
 import api, {
-  fetchAssets,
   fetchCashflow,
   CashflowSummary,
   fetchBudgetAnalysis,
@@ -60,24 +59,15 @@ export default function Dashboard() {
       const month = now.getMonth() + 1;
 
       // Use existing APIs
-      const [assetsData, liabilitiesData, cashflowData, budgetData, trendData, historyData] = await Promise.all([
-        fetchAssets(),
-        api.get('/api/liabilities').then(r => r.data).catch(() => []),
+      const [networthData, cashflowData, budgetData, trendData, historyData] = await Promise.all([
+        api.get('/api/networth').then(r => r.data).catch(() => null),
         fetchCashflow(),
         fetchBudgetAnalysis(year, month).catch(() => null),
         fetchExpenseTrend().catch(() => []),
         fetchAssetHistory().catch(() => ({ history: [] }))
       ]);
 
-      // Calculate net worth from assets and liabilities
-      const totalAssets = assetsData?.total_assets || 0;
-      const totalLiabilities = liabilitiesData.reduce((sum: number, l: any) => sum + (l.remaining_amount || 0), 0);
-
-      setNetWorth({
-        total_assets: totalAssets,
-        total_liabilities: totalLiabilities,
-        net_worth: totalAssets - totalLiabilities
-      });
+      setNetWorth(networthData ?? null);
       setCashflow(cashflowData);
       setBudgetAnalysis(budgetData);
       setExpenseTrend(trendData);
