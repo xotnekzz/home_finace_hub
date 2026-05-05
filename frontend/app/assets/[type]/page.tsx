@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, useEffect, use, useMemo } from "react";
-import { useRouter } from "next/navigation";
+import { useState, useEffect, use, useMemo, Suspense } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
     ChevronLeft,
     Plus,
@@ -16,6 +16,7 @@ import {
     Search,
     Info,
     Brain,
+    Copy,
     Wallet,
     PieChart,
     Settings
@@ -34,6 +35,8 @@ import {
     deleteAsset,
     analyzeStock,
     analyzeOwnerPortfolio,
+    fetchPortfolioPrompt,
+    fetchGlobalAnalysisPrompt,
     Stock,
     AssetDetail,
     OwnerAnalysisResult
@@ -68,14 +71,16 @@ const getAssetIcon = (type: string) => {
     }
 };
 
-export default function AssetDetailPage({ params }: { params: Promise<{ type: string }> }) {
+function AssetDetailPageInner({ params }: { params: Promise<{ type: string }> }) {
     const { type } = use(params);
     const router = useRouter();
+    const searchParams = useSearchParams();
+    const ownerParam = searchParams.get("owner");
 
     const [items, setItems] = useState<any[]>([]);
     const [isLoading, setIsLoading] = useState(true);
     const [searchQuery, setSearchQuery] = useState("");
-    const [selectedOwner, setSelectedOwner] = useState<string>("All");
+    const [selectedOwner, setSelectedOwner] = useState<string>(ownerParam ?? "All");
 
     // Modals
     const [isStockModalOpen, setIsStockModalOpen] = useState(false);
@@ -101,9 +106,43 @@ export default function AssetDetailPage({ params }: { params: Promise<{ type: st
     const [ownerAnalysisData, setOwnerAnalysisData] = useState<OwnerAnalysisResult | null>(null);
     const [isOwnerAnalyzing, setIsOwnerAnalyzing] = useState(false);
 
+    // Copy Prompt State
+    const [isCopying, setIsCopying] = useState(false);
+    const [copyMessage, setCopyMessage] = useState<string | null>(null);
+
     const handleOwnerAnalysis = () => {
         if (selectedOwner === "All") return;
         setIsOwnerAnalysisOpen(true);
+    };
+
+    const handleCopyPrompt = async () => {
+        if (isCopying) return;
+        setIsCopying(true);
+        setCopyMessage(null);
+        try {
+            let prompt: string;
+            if (type === "stock") {
+                if (selectedOwner === "All") {
+                    setCopyMessage("특정 소유자를 선택해주세요");
+                    setIsCopying(false);
+                    setTimeout(() => setCopyMessage(null), 3000);
+                    return;
+                }
+                const res = await fetchPortfolioPrompt(selectedOwner);
+                prompt = res.prompt;
+            } else {
+                const res = await fetchGlobalAnalysisPrompt();
+                prompt = res.prompt;
+            }
+            await navigator.clipboard.writeText(prompt);
+            setCopyMessage("프롬프트가 복사되었습니다. 다른 AI에 붙여넣기 해보세요!");
+        } catch (err) {
+            console.error("Copy failed:", err);
+            setCopyMessage("복사 실패. 다시 시도해주세요.");
+        } finally {
+            setIsCopying(false);
+            setTimeout(() => setCopyMessage(null), 3000);
+        }
     };
 
     const loadData = async () => {
@@ -276,6 +315,24 @@ export default function AssetDetailPage({ params }: { params: Promise<{ type: st
                             style={{ backgroundColor: 'var(--accent)' }}
                             onClick={() => {
                                 setEditingId(null);
+                                // Reset forms to default values
+                                setStockForm({
+                                    ticker: "",
+                                    name: "",
+                                    quantity: 0,
+                                    avg_price: 0,
+                                    current_price: 0,
+                                    portfolio_type: type,
+                                    owner_name: "Main"
+                                });
+                                setAssetForm({
+                                    name: "",
+                                    asset_type: type,
+                                    eval_amount: 0,
+                                    principal: 0,
+                                    owner_name: "Main"
+                                });
+
                                 if (isStockBased) setIsStockModalOpen(true);
                                 else setIsAssetModalOpen(true);
                             }}
@@ -295,21 +352,47 @@ export default function AssetDetailPage({ params }: { params: Promise<{ type: st
                             size="sm"
                             className="rounded-full px-4 font-bold transition-all shrink-0"
                             style={selectedOwner === owner ? { backgroundColor: 'var(--accent)', color: 'white' } : { borderColor: 'var(--border)' }}
-                            onClick={() => setSelectedOwner(owner)}
+                            onClick={() => {
+                                setSelectedOwner(owner);
+                                const params = new URLSearchParams(searchParams.toString());
+                                params.set("owner", owner);
+                                router.push(`?${params.toString()}`);
+                            }}
                         >
                             {owner}
                         </Button>
                     ))}
-                    {isStockBased && selectedOwner !== "All" && (
+                    <div className="ml-auto flex items-center gap-2 shrink-0">
+                        {isStockBased && selectedOwner !== "All" && (
+                            <Button
+                                size="sm"
+                                className="rounded-full px-4 font-bold transition-all shrink-0 bg-gradient-to-r from-violet-500 to-purple-600 text-white hover:from-violet-600 hover:to-purple-700"
+                                onClick={handleOwnerAnalysis}
+                            >
+                                <Brain className="h-4 w-4 mr-1.5" /> AI 분석
+                            </Button>
+                        )}
                         <Button
                             size="sm"
-                            className="rounded-full px-4 font-bold transition-all shrink-0 bg-gradient-to-r from-violet-500 to-purple-600 text-white hover:from-violet-600 hover:to-purple-700 ml-auto"
-                            onClick={handleOwnerAnalysis}
+                            variant="outline"
+                            className="rounded-full px-4 font-bold transition-all shrink-0"
+                            style={{ borderColor: 'var(--border)' }}
+                            onClick={handleCopyPrompt}
+                            disabled={isCopying}
+                            title="AI 분석 프롬프트 복사"
                         >
-                            <Brain className="h-4 w-4 mr-1.5" /> AI 분석
+                            <Copy className="h-4 w-4 mr-1.5" />
+                            {isCopying ? "복사 중..." : "복사"}
                         </Button>
-                    )}
+                    </div>
                 </div>
+
+                {copyMessage && (
+                    <p className="text-xs text-center py-1 px-3 rounded-full"
+                       style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--accent)' }}>
+                        {copyMessage}
+                    </p>
+                )}
 
                 {/* Owner Aggregate Summary Card */}
                 {items.length > 0 && (
@@ -478,5 +561,13 @@ export default function AssetDetailPage({ params }: { params: Promise<{ type: st
                 </button>
             </footer>
         </div>
+    );
+}
+
+export default function AssetDetailPage({ params }: { params: Promise<{ type: string }> }) {
+    return (
+        <Suspense fallback={null}>
+            <AssetDetailPageInner params={params} />
+        </Suspense>
     );
 }

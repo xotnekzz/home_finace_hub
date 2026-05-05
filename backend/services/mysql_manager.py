@@ -340,7 +340,7 @@ class MySQLManager:
                 data['name'],
                 data['eval_amount'],
                 data.get('principal', 0),
-                data.get('owner', '나')
+                data.get('owner_name', data.get('owner', 'Main'))
             ))
             conn.commit()
             return cursor.lastrowid
@@ -570,13 +570,19 @@ class MySQLManager:
         conn = self._get_connection()
         try:
             cursor = conn.cursor()
-            
-            # Calculate totals
-            cursor.execute("SELECT SUM(eval_amount) as total FROM assets")
-            total_assets = int(cursor.fetchone()['total'] or 0)
-            
-            cursor.execute("SELECT SUM(remaining_amount) as total FROM liabilities")
-            total_liabilities = int(cursor.fetchone()['total'] or 0)
+
+            # Calculate totals — mirror get_net_worth_summary logic
+            cursor.execute("SELECT COALESCE(SUM(eval_amount), 0) as total FROM assets")
+            assets_total = int(cursor.fetchone()['total'])
+            cursor.execute("""
+                SELECT COALESCE(SUM(quantity * COALESCE(NULLIF(current_price, 0), avg_price)), 0) as total
+                FROM stocks
+            """)
+            stocks_total = int(cursor.fetchone()['total'])
+            total_assets = assets_total + stocks_total
+
+            cursor.execute("SELECT COALESCE(SUM(remaining_amount), 0) as total FROM liabilities")
+            total_liabilities = int(cursor.fetchone()['total'])
             
             net_worth = total_assets - total_liabilities
             
@@ -755,17 +761,26 @@ class MySQLManager:
             conn.commit()
         finally: conn.close()
 
-    def add_stock(self, data: Dict[str, Any]):
+    def add_stock(self, ticker: str, name: str, quantity: int, avg_price: float, 
+                  portfolio_type: str = "stock", owner_name: str = "Main", 
+                  current_price: float = None) -> int:
+        """Add a new stock holding."""
         conn = self._get_connection()
         try:
             cursor = conn.cursor()
             cursor.execute("""
-                INSERT INTO stocks (ticker, name, quantity, avg_price, portfolio_type)
-                VALUES (%s, %s, %s, %s, %s)
-                ON DUPLICATE KEY UPDATE quantity = VALUES(quantity), avg_price = VALUES(avg_price)
-            """, (data['ticker'], data['name'], data['quantity'], data.get('purchase_price', data.get('avg_price', 0)), data.get('portfolio_type', 'stock')))
+                INSERT INTO stocks (ticker, name, quantity, avg_price, portfolio_type, owner_name, current_price)
+                VALUES (%s, %s, %s, %s, %s, %s, %s)
+                ON DUPLICATE KEY UPDATE 
+                    quantity = VALUES(quantity), 
+                    avg_price = VALUES(avg_price),
+                    current_price = VALUES(current_price),
+                    name = VALUES(name)
+            """, (ticker, name, quantity, avg_price, portfolio_type, owner_name, current_price))
             conn.commit()
-        finally: conn.close()
+            return cursor.lastrowid
+        finally:
+            conn.close()
 
     def add_transaction(self, data: Dict[str, Any]):
         conn = self._get_connection()
@@ -793,11 +808,14 @@ class MySQLManager:
                     params.append(data[key])
             
             if not updates: return True
-            
+
             params.append(transaction_id)
             cursor.execute(f"UPDATE transactions SET {', '.join(updates)} WHERE id = %s", tuple(params))
             conn.commit()
-            return cursor.rowcount > 0
+            if cursor.rowcount > 0:
+                return True
+            cursor.execute("SELECT 1 FROM transactions WHERE id = %s", (transaction_id,))
+            return cursor.fetchone() is not None
         finally:
             conn.close()
 
@@ -1225,16 +1243,26 @@ class MySQLManager:
         conn = self._get_connection()
         try:
             cursor = conn.cursor()
-            cursor.execute("SELECT SUM(eval_amount) as total FROM assets")
-            total_assets = cursor.fetchone()['total'] or 0
-            
-            cursor.execute("SELECT SUM(remaining_amount) as total FROM liabilities")
-            total_liabilities = cursor.fetchone()['total'] or 0
-            
+            cursor.execute("SELECT COALESCE(SUM(eval_amount), 0) as total FROM assets")
+            assets_total = int(cursor.fetchone()['total'])
+
+            # Include portfolio value from stocks table (주식·연금 포트폴리오).
+            # Use stored current_price when available, otherwise fall back to avg_price.
+            cursor.execute("""
+                SELECT COALESCE(SUM(quantity * COALESCE(NULLIF(current_price, 0), avg_price)), 0) as total
+                FROM stocks
+            """)
+            stocks_total = int(cursor.fetchone()['total'])
+
+            total_assets = assets_total + stocks_total
+
+            cursor.execute("SELECT COALESCE(SUM(remaining_amount), 0) as total FROM liabilities")
+            total_liabilities = int(cursor.fetchone()['total'])
+
             return {
-                'total_assets': int(total_assets),
-                'total_liabilities': int(total_liabilities),
-                'net_worth': int(total_assets - total_liabilities)
+                'total_assets': total_assets,
+                'total_liabilities': total_liabilities,
+                'net_worth': total_assets - total_liabilities
             }
         finally:
             conn.close()
